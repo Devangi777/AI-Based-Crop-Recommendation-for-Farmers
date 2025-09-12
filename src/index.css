@@ -2,9 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Leaflet CSS */
-@import 'leaflet/dist/leaflet.css';
-
 /* Crop Recommendation System Design System - Agriculture Theme */
 
 @layer base {
@@ -205,75 +202,5 @@
 
   ::-webkit-scrollbar-thumb:hover {
     background: hsl(var(--primary));
-  }
-
-  /* Custom animations */
-  @keyframes gradient {
-    0% {
-      background-position: 0% 50%;
-    }
-    50% {
-      background-position: 100% 50%;
-    }
-    100% {
-      background-position: 0% 50%;
-    }
-  }
-
-  .animate-gradient {
-    background-size: 200% 200%;
-    animation: gradient 3s ease infinite;
-  }
-
-  @keyframes float {
-    0%, 100% {
-      transform: translateY(0px);
-    }
-    50% {
-      transform: translateY(-10px);
-    }
-  }
-
-  .animate-float {
-    animation: float 3s ease-in-out infinite;
-  }
-
-  @keyframes pulse-glow {
-    0%, 100% {
-      box-shadow: 0 0 20px hsl(var(--success) / 0.3);
-    }
-    50% {
-      box-shadow: 0 0 40px hsl(var(--success) / 0.6);
-    }
-  }
-
-  .animate-pulse-glow {
-    animation: pulse-glow 2s ease-in-out infinite;
-  }
-
-  /* Enhanced card hover effects */
-  .card-hover {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .card-hover:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-strong);
-  }
-
-  /* Input focus effects */
-  .input-focus:focus {
-    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.1);
-    border-color: hsl(var(--primary));
-  }
-
-  /* Button hover effects */
-  .btn-hover {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .btn-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-medium);
   }
 }

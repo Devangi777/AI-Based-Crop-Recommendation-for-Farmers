@@ -71,34 +71,10 @@ const WeatherDisplay: React.FC<WeatherDisplayProps> = ({ state, onWeatherData })
 
   if (!state) {
     return (
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Cloud className="w-5 h-5" />
-            Weather Data
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-6">
-          <div className="flex flex-col items-center justify-center h-64 space-y-4">
-            <div className="relative">
-              <div className="w-20 h-20 bg-gradient-to-br from-blue-100 to-blue-200 rounded-full flex items-center justify-center">
-                <Cloud className="w-10 h-10 text-blue-500" />
-              </div>
-              <div className="absolute -top-2 -right-2 w-6 h-6 bg-yellow-100 rounded-full flex items-center justify-center">
-                <MapPin className="w-3 h-3 text-yellow-600" />
-              </div>
-            </div>
-            <div className="text-center space-y-2">
-              <h3 className="text-lg font-semibold text-primary">Select Your Location</h3>
-              <p className="text-muted-foreground max-w-xs">
-                Click on any state on the map to automatically fetch weather data for your area
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-              <span>Temperature, Humidity & Rainfall will auto-fill</span>
-            </div>
-          </div>
+      <Card>
+        <CardContent className="p-6 text-center">
+          <AlertCircle className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+          <p className="text-muted-foreground">Please select a location to view weather data</p>
         </CardContent>
       </Card>
     );

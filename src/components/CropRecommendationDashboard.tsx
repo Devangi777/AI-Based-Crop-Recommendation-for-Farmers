@@ -6,9 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Leaf, TrendingUp, AlertTriangle, DollarSign, Droplets, Thermometer, Heart, MapPin, Cloud } from 'lucide-react';
-import LeafletMap from './LeafletMap';
-import TestWeather from './TestWeather';
+import LocationMap from './LocationMap';
+import WeatherDisplay from './WeatherDisplay';
 import riceImage from '@/assets/rice-crop.jpg';
 import wheatImage from '@/assets/wheat-crop.jpg';
 import maizeImage from '@/assets/maize-crop.jpg';
@@ -276,217 +277,204 @@ const CropRecommendationDashboard = () => {
           /* Input Form */
           <div className="max-w-6xl mx-auto space-y-6">
             {/* Location and Weather Selection */}
-            <div className="space-y-4">
-              <div className="text-center mb-6">
-                <h2 className="text-3xl font-bold text-primary mb-2">📍 Select Your Location</h2>
-                <p className="text-muted-foreground">Choose your state to automatically fetch weather data</p>
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-lg font-semibold text-primary">
-                    <MapPin className="w-5 h-5" />
-                    State Selection
-                  </div>
-                  <LeafletMap 
-                    onLocationSelect={(state, coordinates) => {
-                      handleInputChange('location', state);
-                    }}
-                    selectedState={soilParams.location}
-                  />
-                </div>
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-lg font-semibold text-primary">
-                    <Cloud className="w-5 h-5" />
-                    Weather Data
-                  </div>
-                  <TestWeather 
-                    state={soilParams.location}
-                    onWeatherData={(data) => {
-                      handleInputChange('temperature', data.temperature);
-                      handleInputChange('humidity', data.humidity);
-                      handleInputChange('rainfall', data.rainfall);
-                    }}
-                  />
-                </div>
-              </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <LocationMap 
+                onLocationSelect={(state, coordinates) => {
+                  handleInputChange('location', state);
+                }}
+                selectedState={soilParams.location}
+              />
+              <WeatherDisplay 
+                state={soilParams.location}
+                onWeatherData={(data) => {
+                  handleInputChange('temperature', data.temperature);
+                  handleInputChange('humidity', data.humidity);
+                  handleInputChange('rainfall', data.rainfall);
+                }}
+              />
             </div>
 
             {/* Soil Parameters Form */}
-            <Card className="max-w-4xl mx-auto shadow-strong">
-            <CardHeader className="bg-gradient-to-r from-primary/5 to-success/5 rounded-t-lg">
-              <CardTitle className="text-2xl text-center text-primary">
-                Soil & Environmental Parameters
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {/* NPK Parameters */}
-                <div className="space-y-2">
-                  <Label htmlFor="nitrogen" className="text-sm font-medium flex items-center gap-2">
-                    <div className="w-3 h-3 bg-success rounded-full"></div>
-                    Nitrogen (N) mg/kg
-                  </Label>
-                  <Input
-                    id="nitrogen"
-                    placeholder="e.g., 90"
-                    value={soilParams.nitrogen}
-                    onChange={(e) => handleInputChange('nitrogen', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
+            <Card className="shadow-strong">
+              <CardHeader className="bg-gradient-to-r from-primary/5 to-success/5 rounded-t-lg">
+                <CardTitle className="text-2xl text-center text-primary">
+                  Soil & Environmental Parameters
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-8">
+                <Tabs defaultValue="soil" className="w-full">
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="soil" className="flex items-center gap-2">
+                      <Droplets className="w-4 h-4" />
+                      Soil Parameters
+                    </TabsTrigger>
+                    <TabsTrigger value="environment" className="flex items-center gap-2">
+                      <Cloud className="w-4 h-4" />
+                      Environment
+                    </TabsTrigger>
+                  </TabsList>
+                  
+                  <TabsContent value="soil" className="mt-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {/* NPK Parameters */}
+                      <div className="space-y-2">
+                        <Label htmlFor="nitrogen" className="text-sm font-medium flex items-center gap-2">
+                          <div className="w-3 h-3 bg-success rounded-full"></div>
+                          Nitrogen (N) mg/kg
+                        </Label>
+                        <Input
+                          id="nitrogen"
+                          placeholder="e.g., 90"
+                          value={soilParams.nitrogen}
+                          onChange={(e) => handleInputChange('nitrogen', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                        />
+                      </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="phosphorus" className="text-sm font-medium flex items-center gap-2">
-                    <div className="w-3 h-3 bg-profit rounded-full"></div>
-                    Phosphorus (P) mg/kg
-                  </Label>
-                  <Input
-                    id="phosphorus"
-                    placeholder="e.g., 42"
-                    value={soilParams.phosphorus}
-                    onChange={(e) => handleInputChange('phosphorus', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="phosphorus" className="text-sm font-medium flex items-center gap-2">
+                          <div className="w-3 h-3 bg-profit rounded-full"></div>
+                          Phosphorus (P) mg/kg
+                        </Label>
+                        <Input
+                          id="phosphorus"
+                          placeholder="e.g., 42"
+                          value={soilParams.phosphorus}
+                          onChange={(e) => handleInputChange('phosphorus', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                        />
+                      </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="potassium" className="text-sm font-medium flex items-center gap-2">
-                    <div className="w-3 h-3 bg-warning rounded-full"></div>
-                    Potassium (K) mg/kg
-                  </Label>
-                  <Input
-                    id="potassium"
-                    placeholder="e.g., 43"
-                    value={soilParams.potassium}
-                    onChange={(e) => handleInputChange('potassium', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="potassium" className="text-sm font-medium flex items-center gap-2">
+                          <div className="w-3 h-3 bg-warning rounded-full"></div>
+                          Potassium (K) mg/kg
+                        </Label>
+                        <Input
+                          id="potassium"
+                          placeholder="e.g., 43"
+                          value={soilParams.potassium}
+                          onChange={(e) => handleInputChange('potassium', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                        />
+                      </div>
 
-                {/* Environmental Parameters */}
-                <div className="space-y-2">
-                  <Label htmlFor="pH" className="text-sm font-medium flex items-center gap-2">
-                    <Droplets className="w-4 h-4 text-primary" />
-                    Soil pH
-                  </Label>
-                  <Input
-                    id="pH"
-                    placeholder="e.g., 6.5"
-                    value={soilParams.pH}
-                    onChange={(e) => handleInputChange('pH', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="pH" className="text-sm font-medium flex items-center gap-2">
+                          <Droplets className="w-4 h-4 text-primary" />
+                          Soil pH
+                        </Label>
+                        <Input
+                          id="pH"
+                          placeholder="e.g., 6.5"
+                          value={soilParams.pH}
+                          onChange={(e) => handleInputChange('pH', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                        />
+                      </div>
+                    </div>
+                  </TabsContent>
+                  
+                  <TabsContent value="environment" className="mt-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {/* Weather Parameters - Auto-filled from weather API */}
+                      <div className="space-y-2">
+                        <Label htmlFor="temperature" className="text-sm font-medium flex items-center gap-2">
+                          <Thermometer className="w-4 h-4 text-profit" />
+                          Temperature (°C)
+                        </Label>
+                        <Input
+                          id="temperature"
+                          placeholder="Auto-filled from weather"
+                          value={soilParams.temperature}
+                          onChange={(e) => handleInputChange('temperature', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                          readOnly
+                        />
+                        <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
+                      </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="temperature" className="text-sm font-medium flex items-center gap-2">
-                    <Thermometer className="w-4 h-4 text-profit" />
-                    Temperature (°C)
-                  </Label>
-                  <Input
-                    id="temperature"
-                    placeholder="Auto-filled from weather"
-                    value={soilParams.temperature}
-                    onChange={(e) => handleInputChange('temperature', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
-                    readOnly
-                  />
-                  <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="humidity" className="text-sm font-medium flex items-center gap-2">
+                          <Droplets className="w-4 h-4 text-success" />
+                          Humidity (%)
+                        </Label>
+                        <Input
+                          id="humidity"
+                          placeholder="Auto-filled from weather"
+                          value={soilParams.humidity}
+                          onChange={(e) => handleInputChange('humidity', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                          readOnly
+                        />
+                        <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
+                      </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="humidity" className="text-sm font-medium flex items-center gap-2">
-                    <Droplets className="w-4 h-4 text-success" />
-                    Humidity (%)
-                  </Label>
-                  <Input
-                    id="humidity"
-                    placeholder="Auto-filled from weather"
-                    value={soilParams.humidity}
-                    onChange={(e) => handleInputChange('humidity', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
-                    readOnly
-                  />
-                  <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="rainfall" className="text-sm font-medium">
+                          Rainfall (mm)
+                        </Label>
+                        <Input
+                          id="rainfall"
+                          placeholder="Auto-filled from weather"
+                          value={soilParams.rainfall}
+                          onChange={(e) => handleInputChange('rainfall', e.target.value)}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                          readOnly
+                        />
+                        <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
+                      </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="rainfall" className="text-sm font-medium">
-                    Rainfall (mm)
-                  </Label>
-                  <Input
-                    id="rainfall"
-                    placeholder="Auto-filled from weather"
-                    value={soilParams.rainfall}
-                    onChange={(e) => handleInputChange('rainfall', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
-                    readOnly
-                  />
-                  <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="location">Location/State</Label>
+                        <Input
+                          id="location"
+                          placeholder="Selected from map"
+                          value={soilParams.location}
+                          className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                          readOnly
+                        />
+                        <p className="text-xs text-muted-foreground">Selected from interactive map</p>
+                      </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="location">Location/State</Label>
-                  <Select value={soilParams.location} onValueChange={(value) => handleInputChange('location', value)}>
-                    <SelectTrigger className="transition-all duration-200 focus:ring-2 focus:ring-primary/20">
-                      <SelectValue placeholder="Select state" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Punjab">Punjab</SelectItem>
-                      <SelectItem value="Haryana">Haryana</SelectItem>
-                      <SelectItem value="Uttar Pradesh">Uttar Pradesh</SelectItem>
-                      <SelectItem value="Maharashtra">Maharashtra</SelectItem>
-                      <SelectItem value="Rajasthan">Rajasthan</SelectItem>
-                      <SelectItem value="Madhya Pradesh">Madhya Pradesh</SelectItem>
-                      <SelectItem value="Karnataka">Karnataka</SelectItem>
-                      <SelectItem value="Tamil Nadu">Tamil Nadu</SelectItem>
-                      <SelectItem value="Andhra Pradesh">Andhra Pradesh</SelectItem>
-                      <SelectItem value="Kerala">Kerala</SelectItem>
-                      <SelectItem value="Gujarat">Gujarat</SelectItem>
-                      <SelectItem value="Bihar">Bihar</SelectItem>
-                      <SelectItem value="West Bengal">West Bengal</SelectItem>
-                      <SelectItem value="Telangana">Telangana</SelectItem>
-                      <SelectItem value="Odisha">Odisha</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="season">Growing Season</Label>
+                        <Select value={soilParams.season} onValueChange={(value) => handleInputChange('season', value)}>
+                          <SelectTrigger className="transition-all duration-200 focus:ring-2 focus:ring-primary/20">
+                            <SelectValue placeholder="Select season" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Kharif">Kharif (Jun-Oct)</SelectItem>
+                            <SelectItem value="Rabi">Rabi (Nov-Apr)</SelectItem>
+                            <SelectItem value="Zaid">Zaid (Apr-Jun)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  </TabsContent>
+                </Tabs>
 
-                <div className="space-y-2">
-                  <Label htmlFor="season">Growing Season</Label>
-                  <Select value={soilParams.season} onValueChange={(value) => handleInputChange('season', value)}>
-                    <SelectTrigger className="transition-all duration-200 focus:ring-2 focus:ring-primary/20">
-                      <SelectValue placeholder="Select season" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Kharif">Kharif (Jun-Oct)</SelectItem>
-                      <SelectItem value="Rabi">Rabi (Nov-Apr)</SelectItem>
-                      <SelectItem value="Zaid">Zaid (Apr-Jun)</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="mt-8 text-center">
+                  <Button
+                    onClick={handleAnalyze}
+                    disabled={isAnalyzing}
+                    className="px-8 py-3 text-lg bg-gradient-to-r from-primary to-success hover:from-primary-glow hover:to-success/90 shadow-medium hover:shadow-strong transition-all duration-300"
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                        Analyzing Soil & Weather...
+                      </>
+                    ) : (
+                      <>
+                        <TrendingUp className="w-5 h-5 mr-2" />
+                        Get Crop Recommendations
+                      </>
+                    )}
+                  </Button>
                 </div>
-              </div>
-
-              <div className="mt-8 text-center">
-                <Button
-                  onClick={handleAnalyze}
-                  disabled={isAnalyzing}
-                  className="px-8 py-3 text-lg bg-gradient-to-r from-primary to-success hover:from-primary-glow hover:to-success/90 shadow-medium hover:shadow-strong transition-all duration-300"
-                >
-                  {isAnalyzing ? (
-                    <>
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                      Analyzing Soil & Weather...
-                    </>
-                  ) : (
-                    <>
-                      <TrendingUp className="w-5 h-5 mr-2" />
-                      Get Crop Recommendations
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
           </div>
         ) : (
           /* Recommendations Dashboard */
