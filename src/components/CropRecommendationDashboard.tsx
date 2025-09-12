@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Leaf, TrendingUp, AlertTriangle, DollarSign, Droplets, Thermometer, Heart, MapPin, Cloud } from 'lucide-react';
-import TestMap from './TestMap';
+import LeafletMap from './LeafletMap';
 import TestWeather from './TestWeather';
 import riceImage from '@/assets/rice-crop.jpg';
 import wheatImage from '@/assets/wheat-crop.jpg';
@@ -287,8 +287,8 @@ const CropRecommendationDashboard = () => {
                     <MapPin className="w-5 h-5" />
                     State Selection
                   </div>
-                  <TestMap 
-                    onLocationSelect={(state) => {
+                  <LeafletMap 
+                    onLocationSelect={(state, coordinates) => {
                       handleInputChange('location', state);
                     }}
                     selectedState={soilParams.location}

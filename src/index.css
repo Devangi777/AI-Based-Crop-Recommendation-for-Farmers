@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Leaflet CSS */
+@import 'leaflet/dist/leaflet.css';
+
 /* Crop Recommendation System Design System - Agriculture Theme */
 
 @layer base {
