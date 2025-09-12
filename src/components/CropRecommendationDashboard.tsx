@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,25 @@ interface SoilParameters {
   season: string;
 }
 
+interface CropData {
+  N: number;
+  P: number;
+  K: number;
+  Temperature: number;
+  Humidity: number;
+  pH: number;
+  Rainfall: number;
+  State: string;
+  Season: string;
+  Soil_Type: string;
+  Irrigation: string;
+  Market_Price: number;
+  Market_Demand: number;
+  Pest_Risk: number;
+  Carbon_Footprint: string;
+  Crop: string;
+}
+
 interface CropRecommendation {
   name: string;
   image: string;
@@ -35,41 +54,50 @@ interface CropRecommendation {
   description: string;
 }
 
-const mockRecommendations: CropRecommendation[] = [
-  {
-    name: 'Rice',
-    image: riceImage,
-    profit: 18500,
-    demandScore: 85,
-    pestRisk: 45,
-    sustainabilityScore: 75,
-    suitabilityScore: 92,
-    season: 'Kharif',
-    description: 'High-yield variety suitable for your soil conditions'
-  },
-  {
-    name: 'Wheat',
-    image: wheatImage,
-    profit: 22000,
-    demandScore: 78,
-    pestRisk: 30,
-    sustainabilityScore: 80,
-    suitabilityScore: 88,
-    season: 'Rabi',
-    description: 'Excellent profit potential with low pest risk'
-  },
-  {
-    name: 'Maize',
-    image: maizeImage,
-    profit: 16800,
-    demandScore: 70,
-    pestRisk: 55,
-    sustainabilityScore: 70,
-    suitabilityScore: 75,
-    season: 'Kharif',
-    description: 'Good alternative crop with steady market demand'
-  }
-];
+const cropImages: { [key: string]: string } = {
+  rice: riceImage,
+  wheat: wheatImage,
+  maize: maizeImage,
+  jute: riceImage,
+  cotton: wheatImage,
+  sugarcane: maizeImage,
+  barley: wheatImage,
+  mango: maizeImage,
+  grapes: riceImage,
+  apple: maizeImage,
+  banana: riceImage,
+  watermelon: maizeImage,
+  muskmelon: riceImage,
+  papaya: riceImage,
+  coconut: maizeImage,
+  pomegranate: riceImage,
+  orange: maizeImage,
+  coffee: wheatImage,
+  chickpea: wheatImage,
+  kidneybeans: wheatImage,
+  pigeonpeas: wheatImage,
+  mothbeans: wheatImage,
+  mungbean: wheatImage,
+  blackgram: wheatImage,
+  lentil: wheatImage,
+  groundnut: riceImage
+};
+
+const getCropDescription = (crop: string, suitability: number): string => {
+  const descriptions: { [key: string]: string } = {
+    rice: 'Staple crop with consistent market demand and good water retention requirements',
+    wheat: 'High-value cereal crop with excellent storage and processing potential',
+    maize: 'Versatile feed and food crop with good drought tolerance',
+    cotton: 'High-value cash crop with strong fiber market demand',
+    sugarcane: 'Long-duration crop with guaranteed processing market',
+    jute: 'Fiber crop with industrial applications and export potential',
+    barley: 'Drought-tolerant cereal with malt industry demand',
+    mango: 'Premium fruit crop with high market value and long-term returns',
+    default: 'Well-suited crop for your soil and climatic conditions'
+  };
+  
+  return descriptions[crop.toLowerCase()] || descriptions.default;
+};
 
 const CropRecommendationDashboard = () => {
   const [soilParams, setSoilParams] = useState<SoilParameters>({
@@ -86,6 +114,117 @@ const CropRecommendationDashboard = () => {
   
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [cropData, setCropData] = useState<CropData[]>([]);
+  const [recommendations, setRecommendations] = useState<CropRecommendation[]>([]);
+
+  useEffect(() => {
+    loadCropData();
+  }, []);
+
+  const loadCropData = async () => {
+    try {
+      const response = await fetch('/data/crops.csv');
+      const text = await response.text();
+      const lines = text.split('\n');
+      const headers = lines[0].split(',');
+      
+      const data: CropData[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        if (lines[i].trim()) {
+          const values = lines[i].split(',');
+          if (values.length === headers.length) {
+            data.push({
+              N: parseFloat(values[0]),
+              P: parseFloat(values[1]),
+              K: parseFloat(values[2]),
+              Temperature: parseFloat(values[3]),
+              Humidity: parseFloat(values[4]),
+              pH: parseFloat(values[5]),
+              Rainfall: parseFloat(values[6]),
+              State: values[7],
+              Season: values[8],
+              Soil_Type: values[9],
+              Irrigation: values[10],
+              Market_Price: parseFloat(values[11]),
+              Market_Demand: parseFloat(values[12]),
+              Pest_Risk: parseFloat(values[13]),
+              Carbon_Footprint: values[14],
+              Crop: values[15]
+            });
+          }
+        }
+      }
+      setCropData(data);
+    } catch (error) {
+      console.error('Error loading crop data:', error);
+    }
+  };
+
+  const calculateSimilarity = (input: SoilParameters, crop: CropData): number => {
+    const n_diff = Math.abs(parseFloat(input.nitrogen) - crop.N) / 200;
+    const p_diff = Math.abs(parseFloat(input.phosphorus) - crop.P) / 200;
+    const k_diff = Math.abs(parseFloat(input.potassium) - crop.K) / 200;
+    const temp_diff = Math.abs(parseFloat(input.temperature) - crop.Temperature) / 40;
+    const humidity_diff = Math.abs(parseFloat(input.humidity) - crop.Humidity) / 100;
+    const ph_diff = Math.abs(parseFloat(input.pH) - crop.pH) / 8;
+    const rainfall_diff = Math.abs(parseFloat(input.rainfall) - crop.Rainfall) / 300;
+    
+    const similarity = 1 - (n_diff + p_diff + k_diff + temp_diff + humidity_diff + ph_diff + rainfall_diff) / 7;
+    return Math.max(0, similarity);
+  };
+
+  const generateRecommendations = (input: SoilParameters): CropRecommendation[] => {
+    // Calculate similarity scores for all crops
+    const cropScores: { [key: string]: { scores: number[], data: CropData[] } } = {};
+    
+    cropData.forEach(crop => {
+      const similarity = calculateSimilarity(input, crop);
+      
+      // Filter by season if specified
+      if (input.season && crop.Season.toLowerCase() !== input.season.toLowerCase()) {
+        return;
+      }
+      
+      if (!cropScores[crop.Crop]) {
+        cropScores[crop.Crop] = { scores: [], data: [] };
+      }
+      
+      cropScores[crop.Crop].scores.push(similarity);
+      cropScores[crop.Crop].data.push(crop);
+    });
+    
+    // Generate recommendations
+    const recommendations: CropRecommendation[] = [];
+    
+    Object.entries(cropScores).forEach(([cropName, { scores, data }]) => {
+      if (scores.length === 0) return;
+      
+      const avgSimilarity = scores.reduce((a, b) => a + b, 0) / scores.length;
+      const avgPrice = data.reduce((a, b) => a + b.Market_Price, 0) / data.length;
+      const avgDemand = data.reduce((a, b) => a + b.Market_Demand, 0) / data.length;
+      const avgPestRisk = data.reduce((a, b) => a + b.Pest_Risk, 0) / data.length;
+      
+      // Calculate sustainability score based on carbon footprint
+      const sustainabilityScore = data.filter(d => d.Carbon_Footprint === 'Low').length / data.length * 100;
+      
+      recommendations.push({
+        name: cropName.charAt(0).toUpperCase() + cropName.slice(1),
+        image: cropImages[cropName.toLowerCase()] || cropImages.rice,
+        profit: Math.round(avgPrice),
+        demandScore: Math.round(avgDemand),
+        pestRisk: Math.round(avgPestRisk),
+        sustainabilityScore: Math.round(sustainabilityScore),
+        suitabilityScore: Math.round(avgSimilarity * 100),
+        season: data[0].Season,
+        description: getCropDescription(cropName, avgSimilarity * 100)
+      });
+    });
+    
+    // Sort by suitability score and return top 3
+    return recommendations
+      .sort((a, b) => b.suitabilityScore - a.suitabilityScore)
+      .slice(0, 3);
+  };
 
   const handleInputChange = (field: keyof SoilParameters, value: string) => {
     setSoilParams(prev => ({ ...prev, [field]: value }));
@@ -93,8 +232,12 @@ const CropRecommendationDashboard = () => {
 
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
-    // Simulate API call
+    
+    // Generate real recommendations based on dataset
     await new Promise(resolve => setTimeout(resolve, 2000));
+    const newRecommendations = generateRecommendations(soilParams);
+    setRecommendations(newRecommendations);
+    
     setIsAnalyzing(false);
     setShowRecommendations(true);
   };
@@ -243,12 +386,21 @@ const CropRecommendationDashboard = () => {
                       <SelectValue placeholder="Select state" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="punjab">Punjab</SelectItem>
-                      <SelectItem value="haryana">Haryana</SelectItem>
-                      <SelectItem value="uttar-pradesh">Uttar Pradesh</SelectItem>
-                      <SelectItem value="maharashtra">Maharashtra</SelectItem>
-                      <SelectItem value="rajasthan">Rajasthan</SelectItem>
-                      <SelectItem value="madhya-pradesh">Madhya Pradesh</SelectItem>
+                      <SelectItem value="Punjab">Punjab</SelectItem>
+                      <SelectItem value="Haryana">Haryana</SelectItem>
+                      <SelectItem value="Uttar Pradesh">Uttar Pradesh</SelectItem>
+                      <SelectItem value="Maharashtra">Maharashtra</SelectItem>
+                      <SelectItem value="Rajasthan">Rajasthan</SelectItem>
+                      <SelectItem value="Madhya Pradesh">Madhya Pradesh</SelectItem>
+                      <SelectItem value="Karnataka">Karnataka</SelectItem>
+                      <SelectItem value="Tamil Nadu">Tamil Nadu</SelectItem>
+                      <SelectItem value="Andhra Pradesh">Andhra Pradesh</SelectItem>
+                      <SelectItem value="Kerala">Kerala</SelectItem>
+                      <SelectItem value="Gujarat">Gujarat</SelectItem>
+                      <SelectItem value="Bihar">Bihar</SelectItem>
+                      <SelectItem value="West Bengal">West Bengal</SelectItem>
+                      <SelectItem value="Telangana">Telangana</SelectItem>
+                      <SelectItem value="Odisha">Odisha</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -260,9 +412,9 @@ const CropRecommendationDashboard = () => {
                       <SelectValue placeholder="Select season" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="kharif">Kharif (Jun-Oct)</SelectItem>
-                      <SelectItem value="rabi">Rabi (Nov-Apr)</SelectItem>
-                      <SelectItem value="zaid">Zaid (Apr-Jun)</SelectItem>
+                      <SelectItem value="Kharif">Kharif (Jun-Oct)</SelectItem>
+                      <SelectItem value="Rabi">Rabi (Nov-Apr)</SelectItem>
+                      <SelectItem value="Zaid">Zaid (Apr-Jun)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -297,7 +449,9 @@ const CropRecommendationDashboard = () => {
               <Card className="bg-gradient-to-br from-success/10 to-success/5 border-success/20">
                 <CardContent className="p-6 text-center">
                   <TrendingUp className="w-8 h-8 text-success mx-auto mb-2" />
-                  <div className="text-2xl font-bold text-success">₹22,000</div>
+                  <div className="text-2xl font-bold text-success">
+                    ₹{recommendations.length > 0 ? Math.max(...recommendations.map(r => r.profit)).toLocaleString('en-IN') : '0'}
+                  </div>
                   <div className="text-sm text-muted-foreground">Max Profit/Acre</div>
                 </CardContent>
               </Card>
@@ -305,7 +459,12 @@ const CropRecommendationDashboard = () => {
               <Card className="bg-gradient-to-br from-warning/10 to-warning/5 border-warning/20">
                 <CardContent className="p-6 text-center">
                   <AlertTriangle className="w-8 h-8 text-warning mx-auto mb-2" />
-                  <div className="text-2xl font-bold text-warning">Medium</div>
+                  <div className="text-2xl font-bold text-warning">
+                    {recommendations.length > 0 ? 
+                      Math.round(recommendations.reduce((acc, r) => acc + r.pestRisk, 0) / recommendations.length) < 50 ? 'Low' : 
+                      Math.round(recommendations.reduce((acc, r) => acc + r.pestRisk, 0) / recommendations.length) < 70 ? 'Medium' : 'High'
+                      : 'N/A'}
+                  </div>
                   <div className="text-sm text-muted-foreground">Overall Risk</div>
                 </CardContent>
               </Card>
@@ -313,7 +472,10 @@ const CropRecommendationDashboard = () => {
               <Card className="bg-gradient-to-br from-primary/10 to-primary/5 border-primary/20">
                 <CardContent className="p-6 text-center">
                   <Heart className="w-8 h-8 text-primary mx-auto mb-2" />
-                  <div className="text-2xl font-bold text-primary">75%</div>
+                  <div className="text-2xl font-bold text-primary">
+                    {recommendations.length > 0 ? 
+                      Math.round(recommendations.reduce((acc, r) => acc + r.sustainabilityScore, 0) / recommendations.length) : 0}%
+                  </div>
                   <div className="text-sm text-muted-foreground">Sustainability</div>
                 </CardContent>
               </Card>
@@ -321,7 +483,10 @@ const CropRecommendationDashboard = () => {
               <Card className="bg-gradient-to-br from-profit/10 to-profit/5 border-profit/20">
                 <CardContent className="p-6 text-center">
                   <DollarSign className="w-8 h-8 text-profit mx-auto mb-2" />
-                  <div className="text-2xl font-bold text-profit">78%</div>
+                  <div className="text-2xl font-bold text-profit">
+                    {recommendations.length > 0 ? 
+                      Math.round(recommendations.reduce((acc, r) => acc + r.demandScore, 0) / recommendations.length) : 0}%
+                  </div>
                   <div className="text-sm text-muted-foreground">Market Demand</div>
                 </CardContent>
               </Card>
@@ -329,7 +494,7 @@ const CropRecommendationDashboard = () => {
 
             {/* Crop Recommendations */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {mockRecommendations.map((crop, index) => (
+              {recommendations.map((crop, index) => (
                 <Card key={crop.name} className={`overflow-hidden shadow-medium hover:shadow-strong transition-all duration-300 ${index === 0 ? 'ring-2 ring-success/30 scale-105' : ''}`}>
                   <div className="relative">
                     <img 
