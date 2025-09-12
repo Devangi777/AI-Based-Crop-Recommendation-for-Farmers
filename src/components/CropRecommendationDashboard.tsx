@@ -6,7 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Leaf, TrendingUp, AlertTriangle, DollarSign, Droplets, Thermometer, Heart } from 'lucide-react';
+import { Leaf, TrendingUp, AlertTriangle, DollarSign, Droplets, Thermometer, Heart, MapPin, Cloud } from 'lucide-react';
+import TestMap from './TestMap';
+import TestWeather from './TestWeather';
 import riceImage from '@/assets/rice-crop.jpg';
 import wheatImage from '@/assets/wheat-crop.jpg';
 import maizeImage from '@/assets/maize-crop.jpg';
@@ -272,7 +274,45 @@ const CropRecommendationDashboard = () => {
 
         {!showRecommendations ? (
           /* Input Form */
-          <Card className="max-w-4xl mx-auto shadow-strong">
+          <div className="max-w-6xl mx-auto space-y-6">
+            {/* Location and Weather Selection */}
+            <div className="space-y-4">
+              <div className="text-center mb-6">
+                <h2 className="text-3xl font-bold text-primary mb-2">📍 Select Your Location</h2>
+                <p className="text-muted-foreground">Choose your state to automatically fetch weather data</p>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 text-lg font-semibold text-primary">
+                    <MapPin className="w-5 h-5" />
+                    State Selection
+                  </div>
+                  <TestMap 
+                    onLocationSelect={(state) => {
+                      handleInputChange('location', state);
+                    }}
+                    selectedState={soilParams.location}
+                  />
+                </div>
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 text-lg font-semibold text-primary">
+                    <Cloud className="w-5 h-5" />
+                    Weather Data
+                  </div>
+                  <TestWeather 
+                    state={soilParams.location}
+                    onWeatherData={(data) => {
+                      handleInputChange('temperature', data.temperature);
+                      handleInputChange('humidity', data.humidity);
+                      handleInputChange('rainfall', data.rainfall);
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Soil Parameters Form */}
+            <Card className="max-w-4xl mx-auto shadow-strong">
             <CardHeader className="bg-gradient-to-r from-primary/5 to-success/5 rounded-t-lg">
               <CardTitle className="text-2xl text-center text-primary">
                 Soil & Environmental Parameters
@@ -345,11 +385,13 @@ const CropRecommendationDashboard = () => {
                   </Label>
                   <Input
                     id="temperature"
-                    placeholder="e.g., 27"
+                    placeholder="Auto-filled from weather"
                     value={soilParams.temperature}
                     onChange={(e) => handleInputChange('temperature', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                    readOnly
                   />
+                  <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
                 </div>
 
                 <div className="space-y-2">
@@ -359,11 +401,13 @@ const CropRecommendationDashboard = () => {
                   </Label>
                   <Input
                     id="humidity"
-                    placeholder="e.g., 80"
+                    placeholder="Auto-filled from weather"
                     value={soilParams.humidity}
                     onChange={(e) => handleInputChange('humidity', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                    readOnly
                   />
+                  <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
                 </div>
 
                 <div className="space-y-2">
@@ -372,11 +416,13 @@ const CropRecommendationDashboard = () => {
                   </Label>
                   <Input
                     id="rainfall"
-                    placeholder="e.g., 210"
+                    placeholder="Auto-filled from weather"
                     value={soilParams.rainfall}
                     onChange={(e) => handleInputChange('rainfall', e.target.value)}
-                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                    className="transition-all duration-200 focus:ring-2 focus:ring-primary/20 bg-muted/50"
+                    readOnly
                   />
+                  <p className="text-xs text-muted-foreground">Automatically filled from weather data</p>
                 </div>
 
                 <div className="space-y-2">
@@ -441,6 +487,7 @@ const CropRecommendationDashboard = () => {
               </div>
             </CardContent>
           </Card>
+          </div>
         ) : (
           /* Recommendations Dashboard */
           <div className="space-y-8">
