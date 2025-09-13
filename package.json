@@ -8,7 +8,11 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node start-system.js",
+    "start:full": "node start-system.js",
+    "backend": "cd backend && python simple_ml_app.py",
+    "frontend": "vite"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

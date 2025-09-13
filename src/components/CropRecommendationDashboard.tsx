@@ -7,9 +7,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Leaf, TrendingUp, AlertTriangle, DollarSign, Droplets, Thermometer, Heart, MapPin, Cloud } from 'lucide-react';
+import { Leaf, TrendingUp, AlertTriangle, DollarSign, Droplets, Thermometer, Heart, MapPin, Cloud, Home } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import LocationMap from './LocationMap';
 import WeatherDisplay from './WeatherDisplay';
+import { mlService, MLPredictionResponse } from '@/services/mlService';
 import riceImage from '@/assets/rice-crop.jpg';
 import wheatImage from '@/assets/wheat-crop.jpg';
 import maizeImage from '@/assets/maize-crop.jpg';
@@ -55,6 +57,8 @@ interface CropRecommendation {
   suitabilityScore: number;
   season: string;
   description: string;
+  confidence?: number;
+  modelUsed?: string;
 }
 
 const cropImages: { [key: string]: string } = {
@@ -103,6 +107,7 @@ const getCropDescription = (crop: string, suitability: number): string => {
 };
 
 const CropRecommendationDashboard = () => {
+  const navigate = useNavigate();
   const [soilParams, setSoilParams] = useState<SoilParameters>({
     nitrogen: '',
     phosphorus: '',
@@ -119,10 +124,33 @@ const CropRecommendationDashboard = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [cropData, setCropData] = useState<CropData[]>([]);
   const [recommendations, setRecommendations] = useState<CropRecommendation[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('ensemble');
+  const [mlStatus, setMlStatus] = useState<any>(null);
+  const [useML, setUseML] = useState(true);
+  const [mlRequired, setMlRequired] = useState(true); // ML is required, not optional
 
   useEffect(() => {
     loadCropData();
+    checkMLStatus();
   }, []);
+
+  const checkMLStatus = async () => {
+    try {
+      const isHealthy = await mlService.checkHealth();
+      if (isHealthy) {
+        const status = await mlService.getModelStatus();
+        setMlStatus(status);
+        setUseML(true);
+      } else {
+        setUseML(false);
+        setMlStatus(null);
+      }
+    } catch (error) {
+      console.error('ML service not available:', error);
+      setUseML(false);
+      setMlStatus(null);
+    }
+  };
 
   const loadCropData = async () => {
     try {
@@ -236,13 +264,73 @@ const CropRecommendationDashboard = () => {
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     
-    // Generate real recommendations based on dataset
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    const newRecommendations = generateRecommendations(soilParams);
-    setRecommendations(newRecommendations);
+    try {
+      // ML is REQUIRED - no fallback to similarity
+      if (!useML || !mlStatus?.models_loaded) {
+        throw new Error('ML models are required but not available. Please start the ML backend.');
+      }
+      
+      // Use ML models for prediction
+      console.log('Using ML models for prediction...');
+      const mlRequest = mlService.convertToMLRequest(soilParams);
+      mlRequest.model = selectedModel as any;
+      
+      const mlResponse = await mlService.predictCrop(mlRequest);
+      console.log('ML Prediction:', mlResponse);
+      
+      // Convert ML prediction to recommendation format
+      const predictedCropGroup = mlResponse.prediction;
+      
+      // Get representative crops from the predicted group
+      const representativeCrops = getRepresentativeCrops(predictedCropGroup);
+      
+      const newRecommendations = representativeCrops.map(crop => {
+        const cropDataItem = cropData.find(c => c.Crop.toLowerCase() === crop.toLowerCase());
+        return {
+          name: crop.charAt(0).toUpperCase() + crop.slice(1),
+          image: cropImages[crop.toLowerCase()] || cropImages.rice,
+          profit: cropDataItem ? Math.round(cropDataItem.Market_Price) : 2500,
+          demandScore: cropDataItem ? Math.round(cropDataItem.Market_Demand) : 75,
+          pestRisk: cropDataItem ? Math.round(cropDataItem.Pest_Risk) : 50,
+          sustainabilityScore: cropDataItem ? (cropDataItem.Carbon_Footprint === 'Low' ? 90 : cropDataItem.Carbon_Footprint === 'Medium' ? 60 : 30) : 70,
+          suitabilityScore: 85, // High confidence from ML
+          season: cropDataItem ? cropDataItem.Season : 'Kharif',
+          description: getCropDescription(crop, 85),
+          confidence: mlResponse.probability ? Math.max(...mlResponse.probability) * 100 : 85,
+          modelUsed: mlResponse.model_used || selectedModel
+        };
+      });
+      
+      setRecommendations(newRecommendations);
+      setShowRecommendations(true);
+    } catch (error) {
+      console.error('Error in analysis:', error);
+      // Show error instead of fallback
+      alert('ML models are required but not available. Please start the ML backend server.');
+    }
     
     setIsAnalyzing(false);
-    setShowRecommendations(true);
+  };
+
+  const findCropData = async (cropName: string): Promise<CropData | null> => {
+    // Find matching crop data from the loaded dataset
+    const matchingCrop = cropData.find(crop => 
+      crop.Crop.toLowerCase() === cropName.toLowerCase()
+    );
+    return matchingCrop || null;
+  };
+
+  const getRepresentativeCrops = (cropGroup: string): string[] => {
+    const cropGroups = {
+      'Cereals': ['rice', 'wheat', 'maize'],
+      'Pulses': ['chickpea', 'lentil', 'mungbean'],
+      'Fruits': ['mango', 'banana', 'apple'],
+      'Cash Crops': ['cotton', 'sugarcane', 'groundnut'],
+      'Vegetables': ['potato', 'onion'],
+      'Others': ['coconut', 'coffee']
+    };
+    
+    return cropGroups[cropGroup] || ['rice', 'wheat', 'maize'];
   };
 
   const getRiskColor = (risk: number) => {
@@ -268,9 +356,17 @@ const CropRecommendationDashboard = () => {
               Crop Recommendation System
             </h1>
           </div>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-4">
             AI-powered crop recommendations for Indian farmers with profit analysis, risk assessment, and sustainability insights
           </p>
+          <Button 
+            variant="outline" 
+            onClick={() => navigate('/')}
+            className="mb-4"
+          >
+            <Home className="w-4 h-4 mr-2" />
+            Back to Home
+          </Button>
         </div>
 
         {!showRecommendations ? (
@@ -454,21 +550,54 @@ const CropRecommendationDashboard = () => {
                   </TabsContent>
                 </Tabs>
 
+                {/* ML Model Selection */}
+                {useML && mlStatus?.models_loaded && (
+                  <div className="mt-6 p-4 bg-gradient-to-r from-primary/5 to-success/5 rounded-lg border border-primary/20">
+                    <h3 className="text-lg font-semibold mb-3 text-center">🤖 AI Model Selection</h3>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {mlStatus.available_models.map((model: string) => (
+                        <Button
+                          key={model}
+                          variant={selectedModel === model ? "default" : "outline"}
+                          onClick={() => setSelectedModel(model)}
+                          className="text-sm"
+                        >
+                          {model.replace('_', ' ').toUpperCase()}
+                        </Button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground text-center mt-2">
+                      Using {selectedModel.replace('_', ' ')} model for predictions
+                    </p>
+                  </div>
+                )}
+
+                {!useML && (
+                  <div className="mt-6 p-4 bg-destructive/10 rounded-lg border border-destructive/20">
+                    <p className="text-sm text-destructive text-center">
+                      ❌ ML models are required but not available. Please start the ML backend server.
+                    </p>
+                    <p className="text-xs text-muted-foreground text-center mt-2">
+                      Run: <code className="bg-muted px-1 rounded">npm start</code> or <code className="bg-muted px-1 rounded">python backend/simple_ml_app.py</code>
+                    </p>
+                  </div>
+                )}
+
                 <div className="mt-8 text-center">
                   <Button
                     onClick={handleAnalyze}
-                    disabled={isAnalyzing}
-                    className="px-8 py-3 text-lg bg-gradient-to-r from-primary to-success hover:from-primary-glow hover:to-success/90 shadow-medium hover:shadow-strong transition-all duration-300"
+                    disabled={isAnalyzing || !useML}
+                    className="px-8 py-3 text-lg bg-gradient-to-r from-primary to-success hover:from-primary-glow hover:to-success/90 shadow-medium hover:shadow-strong transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isAnalyzing ? (
                       <>
                         <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                        Analyzing Soil & Weather...
+                        AI Analyzing...
                       </>
                     ) : (
                       <>
                         <TrendingUp className="w-5 h-5 mr-2" />
-                        Get Crop Recommendations
+                        Get AI Recommendations
                       </>
                     )}
                   </Button>
@@ -557,6 +686,16 @@ const CropRecommendationDashboard = () => {
                           {getProfitFormatted(crop.profit)}
                         </div>
                         <div className="text-sm text-muted-foreground">Expected Profit</div>
+                        {crop.confidence && (
+                          <div className="text-xs text-success mt-1">
+                            AI Confidence: {Math.round(crop.confidence)}%
+                          </div>
+                        )}
+                        {crop.modelUsed && (
+                          <div className="text-xs text-muted-foreground">
+                            Model: {crop.modelUsed.replace('_', ' ').toUpperCase()}
+                          </div>
+                        )}
                       </div>
                     </div>
                     
