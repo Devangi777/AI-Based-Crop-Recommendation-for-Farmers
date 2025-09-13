@@ -20,9 +20,15 @@ export interface MLPredictionRequest {
 export interface MLPredictionResponse {
   prediction: string; // This will be a crop group like 'Cereals', 'Fruits', etc.
   probability?: number[];
-  individual_predictions?: { [key: string]: string };
+  individual_predictions?: { [key: string]: number };
   probabilities?: { [key: string]: number[] };
   model_used?: string;
+  recommendations?: Array<{
+    group: string;
+    score: number;
+  }>;
+  debug?: any; // For debugging purposes
+  ensemble?: any; // For ensemble model information
 }
 
 export interface ModelStatus {
@@ -80,10 +86,22 @@ class MLService {
   }
 
   async predictCrop(request: MLPredictionRequest): Promise<MLPredictionResponse> {
-    return this.makeRequest<MLPredictionResponse>('/predict', {
-      method: 'POST',
-      body: JSON.stringify(request),
-    });
+    try {
+      const response = await this.makeRequest<MLPredictionResponse>('/predict', {
+        method: 'POST',
+        body: JSON.stringify(request),
+      });
+      
+      // Validate response structure
+      if (!response.prediction) {
+        throw new Error('Invalid response from ML service: missing prediction');
+      }
+      
+      return response;
+    } catch (error) {
+      console.error('ML prediction failed:', error);
+      throw error;
+    }
   }
 
   async getFeatureImportance(): Promise<FeatureImportance> {

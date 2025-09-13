@@ -14,11 +14,57 @@ import xgboost as xgb
 app = Flask(__name__)
 CORS(app)
 
-# Global variables for models and encoders
-models = {}
-encoders = {}
-scaler = None
-feature_columns = ['N', 'P', 'K', 'Temperature', 'Humidity', 'pH', 'Rainfall']
+# ---------- JSON-safe conversion helpers ----------
+def to_py(o):
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return float(o)
+    if isinstance(o, (np.ndarray,)):
+        return o.tolist()
+    if isinstance(o, (pd.Series,)):
+        return o.to_dict()
+    if isinstance(o, (pd.DataFrame,)):
+        return o.to_dict(orient="records")
+    return o
+
+def to_py_deep(x):
+    if isinstance(x, dict):
+        return {k: to_py_deep(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [to_py_deep(v) for v in x]
+    return to_py(x)
+# ---------------------------------------------------
+
+# ---- Ensemble helpers & weights ----
+ENSEMBLE_WEIGHTS = {
+    "random_forest": 1.0,
+    "svm": 1.0,
+    "xgboost": 1.0,
+}
+
+def combine_probabilities(probs_dict):
+    """
+    probs_dict: {"model_name": np.array([...]), ...}
+    Returns: np.array combined probabilities (soft vote, weighted, renormalized)
+    """
+    names = list(probs_dict.keys())
+    n_classes = len(next(iter(probs_dict.values())))
+    acc = np.zeros(n_classes, dtype=float)
+    total_w = 0.0
+    for name, probs in probs_dict.items():
+        w = float(ENSEMBLE_WEIGHTS.get(name, 1.0))
+        acc += w * probs
+        total_w += w
+    if total_w <= 0:
+        total_w = 1.0
+    acc = acc / total_w
+    acc = np.clip(acc, 0.0, 1.0)
+    s = acc.sum()
+    if s > 0:
+        acc = acc / s
+    return acc
+# ------------------------------------
 
 class SimpleCropML:
     def __init__(self):
@@ -26,6 +72,7 @@ class SimpleCropML:
         self.encoders = {}
         self.scaler = StandardScaler()
         self.feature_columns = ['N', 'P', 'K', 'Temperature', 'Humidity', 'pH', 'Rainfall']
+        self.categorical_columns = ['State', 'Season', 'Soil_Type', 'Irrigation', 'Carbon_Footprint']
         
     def load_data(self, csv_path):
         """Load and preprocess the crop data"""
@@ -47,14 +94,12 @@ class SimpleCropML:
             'Cash Crops': ['cotton', 'sugarcane', 'jute', 'coffee', 'groundnut', 'mustard'],
             'Others': ['coconut']
         }
-        
         def get_crop_group(crop_name):
-            crop_lower = crop_name.lower()
+            crop_lower = str(crop_name).lower()
             for group, crops in crop_groups.items():
                 if crop_lower in crops:
                     return group
             return 'Others'
-        
         df['Crop_Group'] = df['Crop'].apply(get_crop_group)
         return df
     
@@ -67,21 +112,24 @@ class SimpleCropML:
         
         # Encode categorical variables
         categorical_columns = ['State', 'Season', 'Soil_Type', 'Irrigation', 'Carbon_Footprint']
-        
+        encoded_features = []
         for col in categorical_columns:
             if col in df_processed.columns:
                 le = LabelEncoder()
-                df_processed[f'{col}_encoded'] = le.fit_transform(df_processed[col])
+                df_processed[f'{col}_encoded'] = le.fit_transform(df_processed[col].astype(str))
                 self.encoders[col] = le
+                encoded_features.append(f'{col}_encoded')
         
         # Encode target variable (Crop Group)
         if 'Crop_Group' in df_processed.columns:
             le_crop = LabelEncoder()
-            df_processed['Crop_Group_encoded'] = le_crop.fit_transform(df_processed['Crop_Group'])
+            df_processed['Crop_Group_encoded'] = le_crop.fit_transform(df_processed['Crop_Group'].astype(str))
             self.encoders['Crop_Group'] = le_crop
         
-        # Add encoded features to feature columns
-        self.feature_columns.extend([f'{col}_encoded' for col in categorical_columns if col in df_processed.columns])
+        # Build feature column list without duplicates
+        base = ['N', 'P', 'K', 'Temperature', 'Humidity', 'pH', 'Rainfall']
+        self.feature_columns = base + encoded_features
+        print(f"Feature columns after adding encoded features: {self.feature_columns}")
         
         return df_processed
     
@@ -138,7 +186,8 @@ class SimpleCropML:
             max_depth=6,
             learning_rate=0.1,
             random_state=42,
-            n_jobs=-1
+            n_jobs=-1,
+            eval_metric="logloss"
         )
         xgb_model.fit(X_train_scaled, y_train)
         xgb_pred = xgb_model.predict(X_test_scaled)
@@ -156,22 +205,20 @@ class SimpleCropML:
         self.save_models()
         
         return {
-            'random_forest_accuracy': rf_accuracy,
-            'svm_accuracy': svm_accuracy,
-            'xgboost_accuracy': xgb_accuracy
+            'random_forest_accuracy': float(rf_accuracy),
+            'svm_accuracy': float(svm_accuracy),
+            'xgboost_accuracy': float(xgb_accuracy)
         }
     
     def save_models(self):
         """Save trained models and encoders"""
         try:
             os.makedirs('models', exist_ok=True)
-            
             for name, model in self.models.items():
                 joblib.dump(model, f'models/{name}_model.pkl')
-            
             joblib.dump(self.encoders, 'models/encoders.pkl')
             joblib.dump(self.scaler, 'models/scaler.pkl')
-            
+            joblib.dump(self.feature_columns, 'models/feature_columns.pkl')
             print("Models saved successfully!")
         except Exception as e:
             print(f"Error saving models: {e}")
@@ -181,86 +228,107 @@ class SimpleCropML:
         try:
             for name in ['random_forest', 'svm', 'xgboost']:
                 self.models[name] = joblib.load(f'models/{name}_model.pkl')
-            
             self.encoders = joblib.load('models/encoders.pkl')
             self.scaler = joblib.load('models/scaler.pkl')
-            
+            try:
+                self.feature_columns = joblib.load('models/feature_columns.pkl')
+                print(f"Loaded feature columns: {self.feature_columns}")
+            except Exception:
+                print("Warning: Could not load feature_columns.pkl, using default")
             print("Models loaded successfully!")
             return True
         except Exception as e:
             print(f"Error loading models: {e}")
             return False
     
-    def predict_crop_group(self, input_data, model_name='ensemble'):
-        """Predict crop group using specified model"""
+    def predict_crop_group(self, input_data):
+        """Always do ensemble soft-vote over RF, SVM, XGB; return top-3 groups."""
         try:
-            input_df = pd.DataFrame([input_data])
-            
-            # Encode categorical variables
-            for col, encoder in self.encoders.items():
-                if col == 'Crop_Group':
-                    continue
-                if col in input_df.columns:
-                    input_df[f'{col}_encoded'] = encoder.transform(input_df[col])
-                else:
-                    input_df[f'{col}_encoded'] = 0
-            
-            # Select features
+            # Base numeric features
+            input_df = pd.DataFrame([{
+                'N': float(input_data.get('N', 0)),
+                'P': float(input_data.get('P', 0)),
+                'K': float(input_data.get('K', 0)),
+                'Temperature': float(input_data.get('Temperature', 25)),
+                'Humidity': float(input_data.get('Humidity', 65)),
+                'pH': float(input_data.get('pH', 6.5)),
+                'Rainfall': float(input_data.get('Rainfall', 150))
+            }])
+
+            # Categorical defaults
+            defaults = {
+                'State': 'Punjab',
+                'Season': 'Kharif',
+                'Soil_Type': 'Alluvial',
+                'Irrigation': 'Medium',
+                'Carbon_Footprint': 'Medium'
+            }
+            for col in self.categorical_columns:
+                input_df[col] = input_data.get(col, defaults.get(col, 'Unknown'))
+
+            # Encode categoricals
+            for col in self.categorical_columns:
+                if col in self.encoders:
+                    try:
+                        val = str(input_df[col].iloc[0])
+                        # If unseen, fallback to first known class
+                        if val not in map(str, self.encoders[col].classes_):
+                            input_df[col] = self.encoders[col].classes_[0]
+                        input_df[f'{col}_encoded'] = self.encoders[col].transform(input_df[col].astype(str))
+                    except Exception as e:
+                        print(f"Warning: Error encoding {col}: {e}")
+                        input_df[f'{col}_encoded'] = 0  # default
+
+            # Ensure feature order
+            for feature in self.feature_columns:
+                if feature not in input_df.columns:
+                    input_df[feature] = 0
+
             X = input_df[self.feature_columns]
-            
-            # Scale features
             X_scaled = self.scaler.transform(X)
-            
-            if model_name == 'ensemble':
-                # Use ensemble of all models
-                predictions = {}
-                probabilities = {}
-                
-                for name, model in self.models.items():
-                    pred = model.predict(X_scaled)[0]
-                    prob = model.predict_proba(X_scaled)[0]
-                    predictions[name] = pred
-                    probabilities[name] = prob
-                
-                # Get most common prediction
-                from collections import Counter
-                all_predictions = list(predictions.values())
-                ensemble_pred = Counter(all_predictions).most_common(1)[0][0]
-                
-                # Convert encoded prediction back to crop group name
-                crop_group_encoder = self.encoders.get('Crop_Group')
-                if crop_group_encoder:
-                    ensemble_pred_name = crop_group_encoder.inverse_transform([ensemble_pred])[0]
-                else:
-                    ensemble_pred_name = ensemble_pred
-                
-                return {
-                    'prediction': ensemble_pred_name,
-                    'individual_predictions': predictions,
-                    'probabilities': probabilities
-                }
+
+            # --- Predict with all models ---
+            per_model_probs = {}
+            per_model_preds = {}
+            for name, model in self.models.items():
+                prob = model.predict_proba(X_scaled)[0]       # ndarray
+                pred = int(model.predict(X_scaled)[0])        # numpy -> int
+                per_model_probs[name] = prob
+                per_model_preds[name] = pred
+
+            # Soft-vote combine
+            combined = combine_probabilities(per_model_probs)
+
+            # Map class indices -> Crop_Group names
+            crop_group_encoder = self.encoders.get('Crop_Group')
+            if crop_group_encoder is not None:
+                class_names = list(crop_group_encoder.inverse_transform(np.arange(len(combined))))
             else:
-                # Use specific model
-                model = self.models.get(model_name)
-                if not model:
-                    raise ValueError(f"Model {model_name} not found")
-                
-                prediction = model.predict(X_scaled)[0]
-                probability = model.predict_proba(X_scaled)[0]
-                
-                # Convert encoded prediction back to crop group name
-                crop_group_encoder = self.encoders.get('Crop_Group')
-                if crop_group_encoder:
-                    prediction_name = crop_group_encoder.inverse_transform([prediction])[0]
-                else:
-                    prediction_name = prediction
-                
-                return {
-                    'prediction': prediction_name,
-                    'probability': probability.tolist(),
-                    'model_used': model_name
+                class_names = list(range(len(combined)))  # fallback to indices
+
+            # Top-3 recommendations
+            top_idx = np.argsort(combined)[::-1][:3]
+            recommendations = [
+                {"group": str(class_names[int(i)]), "score": float(combined[int(i)])}
+                for i in top_idx
+            ]
+
+            # Build JSON-safe debug info
+            per_model_probs_safe = {k: to_py(v) for k, v in per_model_probs.items()}
+            per_model_preds_safe = {k: int(v) for k, v in per_model_preds.items()}
+
+            return {
+                "prediction": recommendations[0]["group"],
+                "recommendations": recommendations,
+                "ensemble": {
+                    "weights": {k: float(v) for k, v in ENSEMBLE_WEIGHTS.items()}
+                },
+                "debug": {
+                    "per_model_predictions": per_model_preds_safe,
+                    "per_model_probabilities": per_model_probs_safe
                 }
-                
+            }
+
         except Exception as e:
             print(f"Error in prediction: {e}")
             return None
@@ -276,37 +344,33 @@ def health_check():
 def train_models():
     """Train all ML models"""
     try:
-        csv_path = request.json.get('csv_path', '../public/data/crops.csv')
+        data = request.get_json(force=True, silent=True) or {}
+        csv_path = data.get('csv_path', '../public/data/crops.csv')
         df = ml_system.load_data(csv_path)
-        
         if df is None:
-            return jsonify({'error': 'Failed to load data'}), 400
+            return jsonify({'error': f'Failed to load data at path: {csv_path}'}), 400
         
         # Preprocess data
         df_processed = ml_system.preprocess_data(df)
         
         # Train models
         results = ml_system.train_models(df_processed)
-        
-        return jsonify({
-            'message': 'Models trained successfully',
-            'accuracies': results
-        })
+        return jsonify({'message': 'Models trained successfully', 'accuracies': to_py_deep(results)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/predict', methods=['POST'])
 def predict_crop():
-    """Get crop group recommendations"""
+    """Get crop group recommendations (always ensemble)"""
     try:
-        data = request.json
-        
-        # Check if models are loaded
+        data = request.get_json(force=True, silent=False)
+
+        # Ensure models are loaded
         if not ml_system.models:
             if not ml_system.load_models():
                 return jsonify({'error': 'Models not trained. Please train models first.'}), 400
         
-        # Prepare input data
+        # Prepare input data with proper validation
         input_data = {
             'N': float(data.get('nitrogen', 0)),
             'P': float(data.get('phosphorus', 0)),
@@ -322,15 +386,14 @@ def predict_crop():
             'Carbon_Footprint': data.get('carbon_footprint', 'Medium')
         }
         
-        # Get predictions
-        model_name = data.get('model', 'ensemble')
-        result = ml_system.predict_crop_group(input_data, model_name)
-        
+        # Always ensemble – ignore any 'model' from frontend
+        result = ml_system.predict_crop_group(input_data)
         if result is None:
             return jsonify({'error': 'Prediction failed'}), 500
         
-        return jsonify(result)
+        return jsonify(to_py_deep(result))
     except Exception as e:
+        print(f"Error in predict endpoint: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/models/status', methods=['GET'])
@@ -338,17 +401,16 @@ def get_models_status():
     """Get status of loaded models"""
     try:
         status = {
-            'models_loaded': len(ml_system.models) > 0,
+            'models_loaded': bool(ml_system.models),
             'available_models': list(ml_system.models.keys()) if ml_system.models else [],
             'feature_columns': ml_system.feature_columns
         }
-        return jsonify(status)
+        return jsonify(to_py_deep(status))
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
     # Try to load pre-trained models on startup
     ml_system.load_models()
-    
     # Run the Flask app
     app.run(debug=True, host='0.0.0.0', port=5000)
